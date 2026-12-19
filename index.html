@@ -15,9 +15,10 @@ input,select,button{font:inherit;padding:9px 10px;border-radius:8px;border:1px s
 button{cursor:pointer;background:var(--ac);color:#fff;border:0}
 button.g{background:var(--card);color:var(--tx);border:1px solid var(--bd)}
 button.s{padding:5px 9px;font-size:13px}
-#sym{flex:1;min-width:150px}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
-.chip{white-space:nowrap;font-size:12px;padding:5px 10px;border-radius:99px;background:var(--card);border:1px solid var(--bd);color:var(--tx);cursor:pointer}
+#symwrap{position:relative;flex:1;min-width:150px}#sym{width:100%}
+#sug{position:absolute;left:0;right:0;top:100%;z-index:20;margin-top:4px;background:var(--card);border:1px solid var(--bd);border-radius:10px;max-height:340px;overflow:auto;display:none;box-shadow:0 8px 24px #0005}
+.sg{padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--bd)}
+.sg:last-child{border-bottom:0}.sg:hover{background:var(--bg)}.sg b{font-weight:600}.sg .r{font-size:12px;color:var(--mu);white-space:nowrap;text-align:right}.sgm{padding:10px 12px;color:var(--mu);font-size:13px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
 .row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .name{font-weight:600}.sub{color:var(--mu);font-size:12px}
@@ -47,10 +48,9 @@ td.ac{white-space:nowrap;text-align:right}
 <div id="toasts"></div>
 <h1>📈 Stock Alert Tracker</h1>
 <div class="bar">
-  <input id="sym" placeholder="Symbol e.g. AAPL, RELIANCE.NS, ^NSEI" autocapitalize="characters">
+  <div id="symwrap"><input id="sym" placeholder="Search any company, index or symbol (e.g. Tata Motors, AAPL)" autocomplete="off" autocapitalize="off"><div id="sug"></div></div>
   <button id="add">Add</button>
 </div>
-<div class="chips" id="chips"></div>
 <div class="bar">
   <button class="g s" id="refresh">↻ Refresh</button>
   <button class="g s" id="px">⚙ Proxy</button>
@@ -78,7 +78,6 @@ td.ac{white-space:nowrap;text-align:right}
 <div class="card" id="syncbox"></div>
 
 <script>
-const PRESETS=[["^NSEI","Nifty 50"],["^BSESN","Sensex"],["^NSEBANK","Bank Nifty"],["^GSPC","S&P 500"],["^DJI","Dow"],["^IXIC","Nasdaq"],["^FTSE","FTSE 100"],["^N225","Nikkei"],["^HSI","Hang Seng"],["^GDAXI","DAX"],["RELIANCE.NS","Reliance"],["TCS.NS","TCS"],["AAPL","Apple"],["NVDA","Nvidia"]];
 const enc=encodeURIComponent;
 const PX=[u=>"https://api.allorigins.win/get?url="+enc(u),u=>"https://api.codetabs.com/v1/proxy?quest="+enc(u),u=>"https://corsproxy.io/?url="+enc(u),u=>"https://thingproxy.freeboard.io/fetch/"+u];
 const $=s=>document.querySelector(s);
@@ -168,6 +167,39 @@ async function fetchQuote(sym){
   for(const f of tries){const q=await tryFetch(f());if(q){q.name=q.name||sym;return q}}
   return null;
 }
+async function tryJSON(u){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+  try{const r=await fetch(u,{signal:c.signal});if(!r.ok)return null;
+    let j=JSON.parse(await r.text());if(j&&typeof j.contents==="string")j=JSON.parse(j.contents);return j}
+  catch(e){return null}finally{clearTimeout(t)}
+}
+async function fetchSearch(q){
+  const y=`https://query2.finance.yahoo.com/v1/finance/search?q=${enc(q)}&quotesCount=12&newsCount=0&listsCount=0`;
+  const custom=(localStorage.getItem("proxy")||"").trim().replace(/\/+$/,"");
+  const tries=[];
+  if(custom)tries.push(()=>custom+"?url="+enc(y));
+  PX.forEach(p=>tries.push(()=>p(y)));
+  for(const f of tries){const j=await tryJSON(f());if(j&&Array.isArray(j.quotes))return j.quotes}
+  return null;
+}
+let sugT,sugSeq=0;
+function hideSug(){$("#sug").style.display="none"}
+async function doSearch(q){
+  const box=$("#sug"),seq=++sugSeq;
+  box.style.display="block";box.innerHTML='<div class="sgm">Searching…</div>';
+  const res=await fetchSearch(q);if(seq!==sugSeq)return;
+  if(res===null){box.innerHTML='<div class="sgm">Search unavailable right now (data proxy busy or blocked). You can still type the exact symbol (e.g. TCS.NS) and press Add.</div>';return}
+  const okT=["EQUITY","ETF","INDEX","MUTUALFUND","CRYPTOCURRENCY","CURRENCY","FUTURE"];
+  const list=res.filter(r=>r.symbol&&(!r.quoteType||okT.includes(r.quoteType)));
+  if(!list.length){box.innerHTML='<div class="sgm">No matches. Try another name, or type the exact symbol and press Add.</div>';return}
+  box.innerHTML=list.map(r=>{const nm=r.shortname||r.longname||r.symbol;const added=S.some(s=>s.sym===r.symbol.toUpperCase());
+    return `<div class="sg" data-s="${esc(r.symbol)}"><div><b>${esc(nm)}</b><div class="sub">${esc(r.symbol)}</div></div><div class="r">${esc(r.exchDisp||r.exchange||"")}<br>${esc((r.typeDisp||r.quoteType||"").toString())}${added?" · added":""}</div></div>`}).join("");
+}
+$("#sug").addEventListener("mousedown",e=>e.preventDefault());
+$("#sug").addEventListener("click",e=>{const it=e.target.closest(".sg");if(!it)return;hideSug();$("#sym").value="";addSym(it.dataset.s)});
+$("#sym").addEventListener("input",()=>{clearTimeout(sugT);const q=$("#sym").value.trim();if(q.length<2){sugSeq++;hideSug();return}sugT=setTimeout(()=>doSearch(q),350)});
+$("#sym").addEventListener("blur",()=>setTimeout(hideSug,150));
+$("#sym").addEventListener("focus",()=>{if($("#sym").value.trim().length>=2&&$("#sug").innerHTML)$("#sug").style.display="block"});
 function fmt(n,c){if(n==null)return"–";return(c?c+" ":"")+n.toLocaleString(undefined,{maximumFractionDigits:2})}
 
 function beep(){try{const a=new(window.AudioContext||window.webkitAudioContext)();[0,.25,.5].forEach(t=>{const o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.2;o.start(a.currentTime+t);o.stop(a.currentTime+t+.15)})}catch(e){}}
@@ -265,13 +297,12 @@ async function addSym(sym){
   if(!q){alert("Couldn't get a price for '"+sym+"'. Either the symbol is wrong, or the free public data proxies are blocked/busy. If AAPL also fails, tap ⚙ Proxy and set up your own free Cloudflare Worker (steps below the page).");return}
   S.push({sym,alerts:[],...q});save();render();$("#tsym").value=sym;hint();$("#trg").scrollIntoView({behavior:"smooth",block:"center"});$("#tprice").focus();
 }
-$("#add").onclick=()=>{addSym($("#sym").value);$("#sym").value=""};
+$("#add").onclick=()=>{hideSug();sugSeq++;addSym($("#sym").value);$("#sym").value=""};
 $("#sym").addEventListener("keydown",e=>{if(e.key==="Enter")$("#add").click()});
 $("#refresh").onclick=refresh;
 $("#px").onclick=()=>{const v=prompt("Your Cloudflare Worker URL (leave empty to use free public proxies):",localStorage.getItem("proxy")||"");if(v!==null){localStorage.setItem("proxy",v.trim());refresh()}};
 $("#notif").onclick=async()=>{if(!("Notification"in window))return alert("Notifications not supported here.");const p=await Notification.requestPermission();$("#notif").textContent=p==="granted"?"🔔 Notifications on":"🔕 Blocked"};
 $("#intv").onchange=()=>{clearInterval(timer);timer=setInterval(refresh,$("#intv").value*1000)};
-PRESETS.forEach(([s,n])=>{const c=document.createElement("span");c.className="chip";c.textContent=n;c.onclick=()=>addSym(s);$("#chips").appendChild(c)});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)document.title="Stock Alert Tracker"});
 renderSync();render();refresh();timer=setInterval(refresh,30000);
 </script>
