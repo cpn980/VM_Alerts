@@ -72,9 +72,6 @@ td.ac{white-space:nowrap;text-align:right}
   <select id="flt"><option value="all">All</option><option value="wait">Waiting</option><option value="fired">Triggered</option></select>
   <span class="sub" id="cnt"></span></div>
 <div class="tw"><table id="tbl"></table></div>
-<p class="note"><b>Data proxy:</b> public proxies are unreliable. For stable prices, create a free Cloudflare Worker (dash.cloudflare.com → Workers &amp; Pages → Create → Hello World → Edit code), paste the code below, Deploy, then tap ⚙ Proxy and paste the worker URL.</p>
-<pre class="note" style="white-space:pre-wrap;background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:10px;user-select:all">export default{async fetch(req){const u=new URL(req.url).searchParams.get("url");if(!u||!/^https:\/\/query[12]\.finance\.yahoo\.com\//.test(u))return new Response("bad request",{status:400});const r=await fetch(u,{headers:{"User-Agent":"Mozilla/5.0"}});return new Response(r.body,{status:r.status,headers:{"Access-Control-Allow-Origin":"*","Content-Type":"application/json"}})}}</pre>
-<p class="note">Symbols: US → AAPL, TSLA · India NSE → RELIANCE.NS, TCS.NS · BSE → RELIANCE.BO · Indices → ^NSEI (Nifty 50), ^BSESN (Sensex), ^NSEBANK, ^GSPC, ^DJI, ^IXIC, ^FTSE, ^N225, ^HSI, ^GDAXI. Data: Yahoo Finance (free, may be delayed up to 15 min). Phone alerts work through your Cloudflare worker + Telegram; browser alerts only while this page is open. Sync uses your own free Firebase database: anyone with your sync code can view your watchlist, so keep it private.</p>
 
 <script>
 const PRESETS=[["^NSEI","Nifty 50"],["^BSESN","Sensex"],["^NSEBANK","Bank Nifty"],["^GSPC","S&P 500"],["^DJI","Dow"],["^IXIC","Nasdaq"],["^FTSE","FTSE 100"],["^N225","Nikkei"],["^HSI","Hang Seng"],["^GDAXI","DAX"],["RELIANCE.NS","Reliance"],["TCS.NS","TCS"],["AAPL","Apple"],["NVDA","Nvidia"]];
